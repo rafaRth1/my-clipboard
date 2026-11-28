@@ -14,8 +14,8 @@ Press **Super+V** to search and reuse everything you copied: text, code, links a
 
 - GNOME does not let Wayland apps watch the clipboard, but Mutter mirrors it to XWayland.
   `clipd` is a tiny X11 client that gets XFixes notifications, so it sleeps while idle.
-- Copying from the window hands the entry to `xclip`, which keeps serving it after the window closes.
-- Pressing Super+V while the window is open closes it.
+- Copying from the window hands the entry to `xclip`, which keeps serving it. The window stays
+  open and shows "Copied to clipboard"; close it with Esc, the close button, or Super+V again.
 - Copies marked by password managers with `x-kde-passwordManagerHint` (for example KeePassXC)
   are never recorded. Bitwarden and 1Password do not set this hint, so their copies are recorded.
 - `clipd` stays connected to XWayland, which keeps XWayland running (about 130 MB on GNOME).
@@ -46,7 +46,7 @@ Uninstall (history is kept unless `--purge`):
 |-----|--------|
 | Type | Search |
 | ↑ / ↓, PgUp / PgDn | Move selection |
-| Enter, double-click | Copy and close |
+| Enter, double-click | Copy (the window stays open) |
 | Delete (search empty) | Delete entry |
 | Ctrl+F | Focus search |
 | Esc | Close |

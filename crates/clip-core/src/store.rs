@@ -266,6 +266,16 @@ impl Store {
             .map(drop)
     }
 
+    /// Mark an entry as just used, moving it to the top of the history.
+    pub fn touch(&self, id: i64, now_ms: i64) -> Result<()> {
+        self.conn
+            .execute(
+                "UPDATE entries SET last_used_ms = ?2 WHERE id = ?1",
+                params![id, now_ms],
+            )
+            .map(drop)
+    }
+
     pub fn delete(&self, id: i64) -> Result<()> {
         self.conn
             .execute("DELETE FROM entries WHERE id = ?1", [id])
@@ -523,6 +533,19 @@ mod tests {
             .map(|e| e.title)
             .collect();
         assert_eq!(titles, vec!["pinned"]);
+    }
+
+    #[test]
+    fn touch_moves_entry_to_top() {
+        let store = Store::open_in_memory().unwrap();
+        let old = store.add_text("old", 1_000).unwrap().unwrap();
+        store.add_text("new", 2_000).unwrap();
+
+        store.touch(old, 3_000).unwrap();
+
+        let items = store.list(Filter::All, "").unwrap();
+        assert_eq!(items[0].title, "old");
+        assert_eq!(items[0].last_used_ms, 3_000);
     }
 
     #[test]

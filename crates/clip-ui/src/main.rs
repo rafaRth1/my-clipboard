@@ -1,7 +1,7 @@
 //! `clip-ui`: the clipboard history window.
 //!
-//! It runs only while visible: Super+V starts it, and it exits after copying
-//! or closing. Launching it while a window is open closes that window, so the
+//! It runs only while visible: Super+V (or the top bar icon) starts it, and it
+//! exits when closed; copying keeps it open. Launching it while a window is open closes that window, so the
 //! same shortcut toggles it. The daemon (`clipd`) owns recording.
 
 mod format;
@@ -265,8 +265,49 @@ fn display_path(path: &std::path::Path) -> String {
     }
 }
 
+/// How long a toast stays visible.
+const TOAST_DURATION: std::time::Duration = std::time::Duration::from_millis(1500);
+
+/// Show a short confirmation that hides itself.
+fn show_toast(ui: &AppWindow, message: &str) {
+    ui.set_toast(message.into());
+    let weak = ui.as_weak();
+    let shown: SharedString = message.into();
+    slint::Timer::single_shot(TOAST_DURATION, move || {
+        // A newer toast keeps its own timer.
+        if let Some(ui) = weak.upgrade().filter(|ui| ui.get_toast() == shown) {
+            ui.set_toast(SharedString::new());
+        }
+    });
+}
+
+/// Puts an entry on the system clipboard.
+type CopyFn = Box<dyn Fn(&Entry) -> std::io::Result<()>>;
+
+/// Side effects the window triggers, injectable so tests never touch the
+/// real clipboard or quit the event loop.
+struct Actions {
+    copy: CopyFn,
+    close: Rc<dyn Fn()>,
+}
+
+impl Actions {
+    fn system() -> Actions {
+        Actions {
+            copy: Box::new(copy_to_clipboard),
+            close: Rc::new(|| {
+                let _ = slint::quit_event_loop();
+            }),
+        }
+    }
+}
+
 /// Create the window, load the history and connect every callback.
-fn build(store: Store, data_dir: &str) -> Result<AppWindow, slint::PlatformError> {
+fn build(
+    store: Store,
+    data_dir: &str,
+    actions: Actions,
+) -> Result<AppWindow, slint::PlatformError> {
     let ui = AppWindow::new()?;
     ui.set_data_path(data_dir.into());
     ui.set_history_limits(HISTORY_LIMITS.into());
@@ -346,18 +387,30 @@ fn build(store: Store, data_dir: &str) -> Result<AppWindow, slint::PlatformError
         }
     });
 
+    let weak = ui.as_weak();
     let st = state.clone();
+    let Actions { copy, close } = actions;
     ui.on_copy_entry(move |id| {
-        let state = st.borrow();
+        let ui = weak.unwrap();
+        let mut state = st.borrow_mut();
         let Some(entry) = state.store.get(i64::from(id)).ok().flatten() else {
             return;
         };
-        match copy_to_clipboard(&entry) {
+        // The window stays open: confirm, and move the entry to the top the
+        // way clipd will record it.
+        let message = match copy(&entry) {
             Ok(()) => {
-                let _ = slint::quit_event_loop();
+                let _ = state.store.touch(entry.id, now_ms());
+                reload(&ui, &mut state, Some(entry.id));
+                ui.invoke_reset_scroll();
+                "Copied to clipboard"
             }
-            Err(err) => eprintln!("clip-ui: copy failed (is xclip installed?): {err}"),
-        }
+            Err(err) => {
+                eprintln!("clip-ui: copy failed (is xclip installed?): {err}");
+                "Copy failed: is xclip installed?"
+            }
+        };
+        show_toast(&ui, message);
     });
 
     let weak = ui.as_weak();
@@ -381,9 +434,7 @@ fn build(store: Store, data_dir: &str) -> Result<AppWindow, slint::PlatformError
         }
     });
 
-    ui.on_close_window(|| {
-        let _ = slint::quit_event_loop();
-    });
+    ui.on_close_window(move || close());
 
     let weak = ui.as_weak();
     ui.on_minimize_window(move || weak.unwrap().window().set_minimized(true));
@@ -413,7 +464,11 @@ fn main() -> ExitCode {
     };
 
     let _ = slint::set_xdg_app_id("clipboard-history");
-    let ui = match build(store, &display_path(path.parent().unwrap_or(&path))) {
+    let ui = match build(
+        store,
+        &display_path(path.parent().unwrap_or(&path)),
+        Actions::system(),
+    ) {
         Ok(ui) => ui,
         Err(err) => {
             eprintln!("clip-ui: cannot create window: {err}");
@@ -472,7 +527,22 @@ mod tests {
         store.add_text("https://example.com", 2_000).unwrap();
         store.add_text("fn main() {}", 3_000).unwrap();
         store.add_text("hello world", 4_000).unwrap();
-        let ui = build(store, "~/data").unwrap();
+        let copied: Rc<RefCell<Vec<i64>>> = Rc::default();
+        let closed = Rc::new(std::cell::Cell::new(false));
+        let actions = Actions {
+            copy: Box::new({
+                let copied = copied.clone();
+                move |entry: &Entry| {
+                    copied.borrow_mut().push(entry.id);
+                    Ok(())
+                }
+            }),
+            close: Rc::new({
+                let closed = closed.clone();
+                move || closed.set(true)
+            }),
+        };
+        let ui = build(store, "~/data", actions).unwrap();
         ui.show().unwrap();
 
         // Newest first, first row selected and previewed.
@@ -530,6 +600,22 @@ mod tests {
             ["fn main() {}", "https://example.com", "Quarterly report"]
         );
         assert_eq!(ui.get_count_all(), 3);
+
+        // Enter copies the selected entry, keeps the window open, confirms it
+        // and moves the entry to the top.
+        key(&ui, Key::DownArrow);
+        let copied_title = titles(&ui)[1].clone();
+        let copied_id = ui.get_entries().row_data(1).unwrap().id;
+        key(&ui, Key::Return);
+        assert_eq!(*copied.borrow(), [i64::from(copied_id)]);
+        assert!(!closed.get(), "copying must not close the window");
+        assert_eq!(ui.get_toast(), "Copied to clipboard");
+        assert_eq!(titles(&ui)[0], copied_title);
+        assert_eq!(ui.get_selected_index(), 0);
+
+        // Esc closes the window.
+        key(&ui, Key::Escape);
+        assert!(closed.get());
 
         // Pause toggles the stored flag.
         ui.invoke_toggle_pause();

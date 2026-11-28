@@ -242,6 +242,8 @@ export component AppWindow inherits Window {
     in-out property <string> filter: "all";
     in property <bool> paused;
     in property <string> status-message;
+    // Short confirmation shown at the bottom ("Copied to clipboard"); empty hides it.
+    in property <string> toast;
 
     in property <int> count-all;
     in property <int> count-text;
@@ -683,6 +685,24 @@ export component AppWindow inherits Window {
                     }
                 }
             }
+        }
+    }
+
+    if root.toast != "": Rectangle {
+        width: toast-text.preferred-width + 32px;
+        height: 34px;
+        x: (root.width - self.width) / 2;
+        y: root.height - self.height - 24px;
+        border-radius: 17px;
+        background: #2b2b2b;
+        border-width: 1px;
+        border-color: #3a3a3a;
+        toast-text := Text {
+            text: "✓  " + root.toast;
+            color: Theme.text;
+            font-size: 12px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
         }
     }
 }
