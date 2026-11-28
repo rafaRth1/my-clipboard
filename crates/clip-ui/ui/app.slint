@@ -1,0 +1,688 @@
+import { ListView, ScrollView } from "std-widgets.slint";
+
+export struct EntryItem {
+    id: int,
+    // "text" | "code" | "link" | "image"
+    kind: string,
+    title: string,
+    subtitle: string,
+    pinned: bool,
+    thumb: image,
+    has-thumb: bool,
+}
+
+global Theme {
+    out property <color> window: #1e1e1e;
+    out property <color> titlebar: #1a1a1a;
+    out property <color> sidebar: #1c1c1c;
+    out property <color> card: #252525;
+    out property <color> input: #1a1a1a;
+    out property <color> border: #2e2e2e;
+    out property <color> hover: #262626;
+    out property <color> active: #2c2c2c;
+    out property <color> selected: #0f3c6b;
+    out property <color> accent: #0a84ff;
+    out property <color> accent-hover: #2b95ff;
+    out property <color> text: #ececec;
+    out property <color> muted: #9a9a9a;
+    out property <color> faint: #6c6c6c;
+    out property <color> star: #f5b301;
+    out property <color> ok: #2ecc71;
+    out property <color> warn: #f0a020;
+    out property <length> row-height: 56px;
+    out property <length> row-gap: 4px;
+}
+
+component KindIcon inherits Rectangle {
+    in property <string> kind;
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    background: #2a2a2a;
+    border-width: 1px;
+    border-color: Theme.border;
+    Text {
+        text: root.kind == "code" ? "</>" : root.kind == "link" ? "↗" : root.kind == "image" ? "▣" : "¶";
+        color: root.kind == "code" ? #b48cff : root.kind == "link" ? #4da3ff : Theme.muted;
+        font-size: root.kind == "code" ? 10px : 13px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component Badge inherits Rectangle {
+    in property <int> count;
+    width: max(24px, label.preferred-width + 12px);
+    height: 18px;
+    border-radius: 9px;
+    background: #2a2a2a;
+    label := Text {
+        text: root.count;
+        color: Theme.muted;
+        font-size: 10px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component NavItem inherits Rectangle {
+    in property <string> glyph;
+    in property <string> label;
+    in property <int> count: -1;
+    in property <bool> active;
+    callback clicked;
+    height: 36px;
+    border-radius: 6px;
+    background: root.active ? Theme.active : touch.has-hover ? Theme.hover : transparent;
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        spacing: 10px;
+        alignment: stretch;
+        Text {
+            width: 20px;
+            text: root.glyph;
+            color: root.active ? Theme.text : Theme.muted;
+            font-size: 11px;
+            vertical-alignment: center;
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.label;
+            color: root.active ? Theme.text : #cfcfcf;
+            font-weight: root.active ? 600 : 400;
+            vertical-alignment: center;
+        }
+        if root.count >= 0: VerticalLayout {
+            alignment: center;
+            Badge { count: root.count; }
+        }
+    }
+}
+
+component Button inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary;
+    callback clicked;
+    height: 32px;
+    width: text.preferred-width + 28px;
+    border-radius: 6px;
+    background: root.primary
+        ? (touch.has-hover ? Theme.accent-hover : Theme.accent)
+        : (touch.has-hover ? #333333 : #2a2a2a);
+    border-width: root.primary ? 0px : 1px;
+    border-color: Theme.border;
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    text := Text {
+        text: root.label;
+        color: root.primary ? #ffffff : Theme.text;
+        font-weight: 600;
+        font-size: 12px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component WindowButton inherits Rectangle {
+    in property <string> glyph;
+    in property <bool> danger;
+    callback clicked;
+    width: 40px;
+    background: touch.has-hover ? (root.danger ? #c42b1c : #2d2d2d) : transparent;
+    touch := TouchArea { clicked => { root.clicked(); } }
+    Text {
+        text: root.glyph;
+        color: Theme.muted;
+        font-size: 12px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component EntryRow inherits Rectangle {
+    in property <EntryItem> item;
+    in property <bool> selected;
+    callback clicked;
+    callback double-clicked;
+    callback toggle-pin;
+    height: Theme.row-height;
+    border-radius: 8px;
+    background: root.selected ? Theme.selected : touch.has-hover ? Theme.hover : transparent;
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+        double-clicked => { root.double-clicked(); }
+    }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            if root.item.has-thumb: Rectangle {
+                width: 40px;
+                height: 28px;
+                border-radius: 4px;
+                clip: true;
+                Image {
+                    width: 100%;
+                    height: 100%;
+                    source: root.item.thumb;
+                    image-fit: cover;
+                }
+            }
+            if !root.item.has-thumb: KindIcon { kind: root.item.kind; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+            Text {
+                text: root.item.title;
+                color: Theme.text;
+                overflow: elide;
+                font-size: 13px;
+            }
+            Text {
+                text: root.item.subtitle;
+                color: Theme.muted;
+                overflow: elide;
+                font-size: 11px;
+            }
+        }
+        Rectangle {
+            width: 28px;
+            star-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.toggle-pin(); }
+            }
+            Text {
+                text: root.item.pinned ? "★" : "☆";
+                color: root.item.pinned ? Theme.star : (star-touch.has-hover ? Theme.text : Theme.faint);
+                font-size: 15px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+}
+
+component SettingRow inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    height: 44px;
+    border-radius: 6px;
+    background: Theme.card;
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        Text { text: root.label; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
+        Text { text: root.value; color: Theme.muted; vertical-alignment: center; }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "Clipboard History";
+    no-frame: true;
+    preferred-width: 1100px;
+    preferred-height: 680px;
+    min-width: 780px;
+    min-height: 460px;
+    background: Theme.window;
+    default-font-size: 13px;
+
+    in property <[EntryItem]> entries;
+    in-out property <int> selected-index: -1;
+    in-out property <string> filter: "all";
+    in property <bool> paused;
+    in property <string> status-message;
+
+    in property <int> count-all;
+    in property <int> count-text;
+    in property <int> count-code;
+    in property <int> count-link;
+    in property <int> count-image;
+    in property <int> count-pinned;
+
+    in property <bool> has-preview;
+    in property <string> preview-kind;
+    in property <string> preview-label;
+    in property <string> preview-time;
+    in property <string> preview-text;
+    in property <image> preview-image;
+    in property <string> preview-size;
+    in property <bool> preview-pinned;
+
+    in property <string> data-path;
+    in property <string> history-limits;
+
+    callback search-edited(string);
+    callback filter-selected(string);
+    callback selection-changed(int);
+    callback toggle-pin(int);
+    callback copy-entry(int);
+    callback delete-entry(int);
+    callback toggle-pause();
+    callback clear-history();
+    callback close-window();
+    callback minimize-window();
+    callback toggle-maximize();
+
+    function selected-id() -> int {
+        return root.selected-index >= 0 && root.selected-index < root.entries.length
+            ? root.entries[root.selected-index].id : -1;
+    }
+
+    function move-selection(delta: int) {
+        if (root.entries.length == 0) { return; }
+        root.selected-index = clamp(root.selected-index + delta, 0, root.entries.length - 1);
+        root.scroll-to-selection();
+    }
+
+    function scroll-to-selection() {
+        if (root.filter == "settings") { return; }
+        let step = Theme.row-height + Theme.row-gap;
+        let top = root.selected-index * step;
+        if (top < -list.content-y) {
+            list.content-y = -top;
+        } else if (top + step > -list.content-y + list.visible-height) {
+            list.content-y = -(top + step - list.visible-height);
+        }
+    }
+
+    function copy-selected() {
+        if (root.selected-id() >= 0) { root.copy-entry(root.selected-id()); }
+    }
+
+    public function focus-search() {
+        search.focus();
+    }
+
+    public function reset-scroll() {
+        list.content-y = 0;
+    }
+
+    changed selected-index => {
+        root.selection-changed(root.selected-index);
+    }
+
+    FocusScope {
+        capture-key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.close-window();
+                return accept;
+            }
+            if (event.modifiers.control && (event.text == "f" || event.text == "F")) {
+                search.focus();
+                return accept;
+            }
+            if (event.text == Key.DownArrow) {
+                root.move-selection(1);
+                return accept;
+            }
+            if (event.text == Key.UpArrow) {
+                root.move-selection(-1);
+                return accept;
+            }
+            if (event.text == Key.PageDown) {
+                root.move-selection(8);
+                return accept;
+            }
+            if (event.text == Key.PageUp) {
+                root.move-selection(-8);
+                return accept;
+            }
+            if (event.text == Key.Return) {
+                root.copy-selected();
+                return accept;
+            }
+            if (event.text == Key.Delete && search.text == "" && root.selected-id() >= 0) {
+                root.delete-entry(root.selected-id());
+                return accept;
+            }
+            reject
+        }
+
+        VerticalLayout {
+            // Title bar
+            Rectangle {
+                height: 36px;
+                background: Theme.titlebar;
+                HorizontalLayout {
+                    padding-left: 14px;
+                    spacing: 8px;
+                    Text { text: "▤"; color: Theme.muted; font-size: 11px; vertical-alignment: center; }
+                    Text {
+                        text: "Clipboard History";
+                        color: #cfcfcf;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    WindowButton { glyph: "—"; clicked => { root.minimize-window(); } }
+                    WindowButton { glyph: "☐"; clicked => { root.toggle-maximize(); } }
+                    WindowButton { glyph: "✕"; danger: true; clicked => { root.close-window(); } }
+                }
+            }
+            Rectangle { height: 1px; background: Theme.border; }
+
+            HorizontalLayout {
+                // Sidebar
+                Rectangle {
+                    width: 210px;
+                    background: Theme.sidebar;
+                    VerticalLayout {
+                        padding: 10px;
+                        spacing: 4px;
+                        HorizontalLayout {
+                            padding: 8px;
+                            padding-bottom: 14px;
+                            spacing: 10px;
+                            Rectangle {
+                                width: 30px;
+                                height: 30px;
+                                border-radius: 7px;
+                                background: #123a63;
+                                Text {
+                                    text: "▤";
+                                    color: #5aa9ff;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            Text {
+                                text: "Clipboard History";
+                                color: Theme.text;
+                                font-size: 14px;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                            }
+                        }
+                        NavItem {
+                            glyph: "▤"; label: "All"; count: root.count-all;
+                            active: root.filter == "all";
+                            clicked => { root.filter-selected("all"); }
+                        }
+                        NavItem {
+                            glyph: "¶"; label: "Text"; count: root.count-text;
+                            active: root.filter == "text";
+                            clicked => { root.filter-selected("text"); }
+                        }
+                        NavItem {
+                            glyph: "</>"; label: "Code"; count: root.count-code;
+                            active: root.filter == "code";
+                            clicked => { root.filter-selected("code"); }
+                        }
+                        NavItem {
+                            glyph: "↗"; label: "Links"; count: root.count-link;
+                            active: root.filter == "link";
+                            clicked => { root.filter-selected("link"); }
+                        }
+                        NavItem {
+                            glyph: "▣"; label: "Images"; count: root.count-image;
+                            active: root.filter == "image";
+                            clicked => { root.filter-selected("image"); }
+                        }
+                        NavItem {
+                            glyph: "★"; label: "Pinned"; count: root.count-pinned;
+                            active: root.filter == "pinned";
+                            clicked => { root.filter-selected("pinned"); }
+                        }
+                        Rectangle { vertical-stretch: 1; }
+                        NavItem {
+                            glyph: "⚙"; label: "Settings";
+                            active: root.filter == "settings";
+                            clicked => { root.filter-selected("settings"); }
+                        }
+                        HorizontalLayout {
+                            padding: 10px;
+                            spacing: 8px;
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 8px;
+                                    height: 8px;
+                                    border-radius: 4px;
+                                    background: root.paused ? Theme.warn : Theme.ok;
+                                }
+                            }
+                            Text {
+                                text: root.paused ? "Paused" : "Stored locally";
+                                color: Theme.muted;
+                                font-size: 11px;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+                Rectangle { width: 1px; background: Theme.border; }
+
+                // Main area
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    // Search bar
+                    HorizontalLayout {
+                        padding: 14px;
+                        spacing: 10px;
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            height: 38px;
+                            border-radius: 6px;
+                            background: Theme.input;
+                            border-width: 1px;
+                            border-color: search.has-focus ? #3a6ea5 : Theme.border;
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                spacing: 8px;
+                                Text { text: "⌕"; color: Theme.muted; vertical-alignment: center; }
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    search := TextInput {
+                                        width: 100%;
+                                        height: 100%;
+                                        single-line: true;
+                                        vertical-alignment: center;
+                                        color: Theme.text;
+                                        selection-background-color: #264f78;
+                                        font-size: 13px;
+                                        edited => { root.search-edited(self.text); }
+                                    }
+                                    Text {
+                                        visible: search.text == "";
+                                        x: 0;
+                                        width: 100%;
+                                        height: 100%;
+                                        text: "Search clipboard...  (Ctrl+F)";
+                                        color: Theme.faint;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+                        Button {
+                            label: root.paused ? "▶  Resume" : "⏸  Pause";
+                            clicked => { root.toggle-pause(); }
+                        }
+                    }
+                    Rectangle { height: 1px; background: Theme.border; }
+
+                    Rectangle {
+                    vertical-stretch: 1;
+                    if root.filter == "settings": VerticalLayout {
+                        padding: 24px;
+                        spacing: 10px;
+                        Text { text: "Settings"; color: Theme.text; font-size: 18px; font-weight: 700; }
+                        Text { text: "Everything stays on this computer. Nothing is sent anywhere."; color: Theme.muted; }
+                        Rectangle { height: 6px; }
+                        SettingRow { label: "Open history"; value: "Super + V"; }
+                        SettingRow { label: "Recording"; value: root.paused ? "Paused" : "Active"; }
+                        SettingRow { label: "History limit"; value: root.history-limits; }
+                        SettingRow { label: "Storage"; value: root.data-path; }
+                        SettingRow { label: "Password managers"; value: "Never recorded"; }
+                        Rectangle { height: 6px; }
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 10px;
+                            Button {
+                                label: root.paused ? "Resume recording" : "Pause recording";
+                                clicked => { root.toggle-pause(); }
+                            }
+                            Button {
+                                label: "Clear unpinned history";
+                                clicked => { root.clear-history(); }
+                            }
+                        }
+                        Rectangle { vertical-stretch: 1; }
+                    }
+
+                    HorizontalLayout {
+                        visible: root.filter != "settings";
+                        // Entry list
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            min-width: 300px;
+                            list := ListView {
+                                for item[index] in root.entries: VerticalLayout {
+                                    padding-left: 8px;
+                                    padding-right: 8px;
+                                    padding-top: index == 0 ? 8px : 0px;
+                                    padding-bottom: Theme.row-gap;
+                                    EntryRow {
+                                        item: item;
+                                        selected: index == root.selected-index;
+                                        clicked => { root.selected-index = index; }
+                                        double-clicked => {
+                                            root.selected-index = index;
+                                            root.copy-entry(item.id);
+                                        }
+                                        toggle-pin => { root.toggle-pin(item.id); }
+                                    }
+                                }
+                            }
+                            if root.entries.length == 0: Text {
+                                text: root.status-message;
+                                color: Theme.faint;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                        Rectangle { width: 1px; background: Theme.border; }
+
+                        // Preview pane
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            min-width: 320px;
+                            padding: 16px;
+                            spacing: 12px;
+                            HorizontalLayout {
+                                height: 26px;
+                                Rectangle {
+                                    visible: root.has-preview;
+                                    width: badge-text.preferred-width + 20px;
+                                    border-radius: 6px;
+                                    background: #2a2a2a;
+                                    border-width: 1px;
+                                    border-color: Theme.border;
+                                    badge-text := Text {
+                                        text: (root.preview-kind == "code" ? "</>" : root.preview-kind == "link" ? "↗" : root.preview-kind == "image" ? "▣" : "¶")
+                                            + "  " + root.preview-label;
+                                        color: #cfcfcf;
+                                        font-size: 11px;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                                Text {
+                                    text: root.preview-time;
+                                    color: Theme.muted;
+                                    font-size: 11px;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            Rectangle {
+                                vertical-stretch: 1;
+                                border-radius: 8px;
+                                background: Theme.card;
+                                border-width: 1px;
+                                border-color: Theme.border;
+                                clip: true;
+                                if root.has-preview && root.preview-kind == "image": Image {
+                                    x: 12px;
+                                    y: 12px;
+                                    width: parent.width - 24px;
+                                    height: parent.height - 24px;
+                                    source: root.preview-image;
+                                    image-fit: contain;
+                                }
+                                scroll := ScrollView {
+                                    visible: root.has-preview && root.preview-kind != "image";
+                                    content-width: root.preview-kind == "code"
+                                        ? max(self.visible-width, code-body.preferred-width + 32px)
+                                        : self.visible-width;
+                                    content-height: (root.preview-kind == "code" ? code-body.preferred-height : text-body.preferred-height) + 32px;
+                                    code-body := Text {
+                                        visible: root.preview-kind == "code";
+                                        x: 16px;
+                                        y: 16px;
+                                        width: self.preferred-width;
+                                        height: self.preferred-height;
+                                        text: root.preview-kind == "code" ? root.preview-text : "";
+                                        color: #dcdcdc;
+                                        font-family: "DejaVu Sans Mono";
+                                        font-size: 12px;
+                                        wrap: no-wrap;
+                                    }
+                                    text-body := Text {
+                                        visible: root.preview-kind != "code";
+                                        x: 16px;
+                                        y: 16px;
+                                        width: scroll.visible-width - 32px;
+                                        height: self.preferred-height;
+                                        text: root.preview-kind == "code" ? "" : root.preview-text;
+                                        color: root.preview-kind == "link" ? #6cb6ff : #dcdcdc;
+                                        font-size: 13px;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                                if !root.has-preview: Text {
+                                    text: "Nothing selected";
+                                    color: Theme.faint;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text {
+                                    text: root.preview-size;
+                                    color: Theme.muted;
+                                    font-size: 11px;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                }
+                                Button {
+                                    label: root.preview-pinned ? "★  Unpin" : "☆  Pin";
+                                    clicked => { if (root.selected-id() >= 0) { root.toggle-pin(root.selected-id()); } }
+                                }
+                                Button {
+                                    label: "Copy";
+                                    primary: true;
+                                    clicked => { root.copy-selected(); }
+                                }
+                            }
+                        }
+                    }
+                    }
+                }
+            }
+        }
+    }
+}
