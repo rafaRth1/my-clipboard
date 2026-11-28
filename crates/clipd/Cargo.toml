@@ -1,0 +1,11 @@
+[package]
+name = "clipd"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Clipboard history daemon: records every clipboard change into the local store"
+
+[dependencies]
+clip-core = { path = "../clip-core" }
+x11rb = { version = "0.14", default-features = false, features = ["xfixes"] }
+libc = "0.2"

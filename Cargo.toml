@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/clip-core"]
+members = ["crates/clip-core", "crates/clipd"]
 
 [workspace.package]
 version = "0.1.0"
