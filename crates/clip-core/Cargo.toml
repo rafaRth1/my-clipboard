@@ -1,0 +1,8 @@
+[package]
+name = "clip-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rusqlite = { version = "0.43", features = ["bundled"] }
