@@ -9,3 +9,4 @@ description = "Clipboard history daemon: records every clipboard change into the
 clip-core = { path = "../clip-core" }
 x11rb = { version = "0.14", default-features = false, features = ["xfixes"] }
 libc = "0.2"
+ksni = { version = "0.3", default-features = false, features = ["async-io", "blocking"] }

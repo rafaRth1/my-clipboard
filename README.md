@@ -9,13 +9,15 @@ Press **Super+V** to search and reuse everything you copied: text, code, links a
 
 | Process  | Role | Lifetime | Memory (measured, release) |
 |----------|------|----------|----------------------------|
-| `clipd`  | Records every clipboard change into a local SQLite database | Always running (systemd user service) | ~4 MB idle, ~6 MB after a 4K image |
+| `clipd`  | Records every clipboard change into a local SQLite database and shows the top bar icon | Always running (systemd user service) | ~4 MB idle, ~6 MB after a 4K image |
 | `clip-ui`| The history window (Slint, software renderer) | Only while the window is open | ~35 MB RSS, of which ~24 MB are shared libraries and fonts |
 
 - GNOME does not let Wayland apps watch the clipboard, but Mutter mirrors it to XWayland.
   `clipd` is a tiny X11 client that gets XFixes notifications, so it sleeps while idle.
 - Copying from the window hands the entry to `xclip`, which keeps serving it. The window stays
   open and shows "Copied to clipboard"; close it with Esc, the close button, or Super+V again.
+- The top bar icon (needs the AppIndicator extension, enabled by default on Ubuntu) opens the
+  history on click; its menu has Open history, Pause recording and Quit.
 - Copies marked by password managers with `x-kde-passwordManagerHint` (for example KeePassXC)
   are never recorded. Bitwarden and 1Password do not set this hint, so their copies are recorded.
 - `clipd` stays connected to XWayland, which keeps XWayland running (about 130 MB on GNOME).

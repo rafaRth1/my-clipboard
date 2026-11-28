@@ -5,6 +5,8 @@
 //! client: XFixes tells it when the CLIPBOARD owner changes, then it reads the
 //! content (text or PNG) and stores it. It blocks on the X socket while idle.
 
+mod tray;
+
 use std::process::ExitCode;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -359,6 +361,21 @@ fn now_ms() -> i64 {
         .unwrap_or_default()
 }
 
+/// Show the top bar icon on its own thread. Returns `None` when no tray host
+/// (StatusNotifierWatcher) is available.
+fn start_tray(db: &std::path::Path) -> Option<ksni::blocking::Handle<tray::ClipTray>> {
+    use ksni::blocking::TrayMethods;
+    let store = Store::open(db).ok()?;
+    let exe = std::env::current_exe().unwrap_or_default();
+    match tray::ClipTray::new(store, tray::ui_path_next_to(&exe)).spawn() {
+        Ok(handle) => Some(handle),
+        Err(err) => {
+            eprintln!("clipd: no top bar icon: {err}");
+            None
+        }
+    }
+}
+
 fn main() -> ExitCode {
     let path = store::default_path();
     let store = match Store::open(&path) {
@@ -368,6 +385,8 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    // The top bar icon is optional: without a tray host the daemon still records.
+    let _tray = start_tray(&path);
     let result = Watcher::connect().and_then(|mut watcher| watcher.run(&store));
     if let Err(err) = result {
         eprintln!("clipd: {err}");
